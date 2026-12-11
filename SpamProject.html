@@ -1,0 +1,192 @@
+<html lang="en"><head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Naive Bayes Spam Email Simulation</title>
+<style>
+  :root { --navy:#17365d; --blue:#2f69a1; --pale:#edf4fb; --green:#16794a; --red:#b42318; --ink:#17202a; --muted:#5d6b78; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:Arial,Helvetica,sans-serif; background:#f4f7fb; color:var(--ink); }
+  header { background:linear-gradient(120deg,#17365d,#2f69a1); color:white; padding:28px 20px; text-align:center; }
+  header h1 { margin:0 0 9px; font-size:clamp(23px,4vw,34px); }
+  header p { margin:0; opacity:.92; }
+  main { max-width:1000px; margin:24px auto; padding:0 16px 32px; }
+  .card { background:white; border:1px solid #d9e3ee; border-radius:14px; padding:20px; margin-bottom:18px; box-shadow:0 4px 14px #17365d0b; }
+  h2 { color:var(--navy); margin:0 0 14px; font-size:21px; }
+  .hint { color:var(--muted); font-size:14px; line-height:1.5; }
+  textarea { width:100%; min-height:115px; padding:13px; border:1px solid #b9c9d9; border-radius:9px; font-size:16px; resize:vertical; }
+  button { border:0; border-radius:9px; padding:11px 16px; cursor:pointer; font-size:15px; font-weight:700; margin:7px 7px 0 0; }
+  .primary { background:var(--blue); color:white; }
+  .secondary { background:#e6eef7; color:var(--navy); }
+  .examples { display:flex; flex-wrap:wrap; gap:7px; margin:10px 0; }
+  .examples button { margin:0; font-size:13px; }
+  .result { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+  .score { background:var(--pale); border-radius:10px; padding:15px; }
+  .score strong { display:block; font-size:25px; margin:7px 0; }
+  .bar { height:15px; border-radius:20px; background:#dce5ee; overflow:hidden; }
+  .fill { height:100%; width:0%; transition:width .3s; }
+  #spamBar { background:#d64545; } #legitBar { background:#23945e; }
+  #verdict { font-size:23px; font-weight:800; padding:12px 15px; border-radius:10px; margin-top:14px; }
+  .spamVerdict { color:var(--red); background:#fff0ef; }
+  .legitVerdict { color:var(--green); background:#eaf8f0; }
+  .chips { display:flex; flex-wrap:wrap; gap:7px; margin-top:10px; }
+  .chip { padding:6px 10px; background:#e9eff6; border-radius:20px; font-size:13px; }
+  .chip.known { background:#dcecff; color:#174c80; }
+  .chip.unknown { background:#fff0d4; color:#805300; }
+  table { border-collapse:collapse; width:100%; font-size:14px; }
+  th,td { border:1px solid #d5e0eb; padding:9px; text-align:left; }
+  th { background:var(--navy); color:white; }
+  tr:nth-child(even) td { background:#f7fafd; }
+  .math { background:#f1f5f9; padding:12px; border-radius:8px; overflow-wrap:anywhere; line-height:1.7; }
+  footer { text-align:center; color:var(--muted); font-size:12px; padding:15px; }
+  @media(max-width:650px){ .result{grid-template-columns:1fr;} .card{padding:15px;} }
+</style>
+</head>
+<body>
+<header>
+  <h1>Probability-Based Spam Email Detection</h1>
+  <p>Interactive Naive Bayes Simulation · MTH 212 Probability &amp; Statistics</p>
+</header>
+<main>
+  <section class="card">
+    <h2>1. Enter an email message</h2>
+    <p class="hint">Type a message or choose an example. The simulation checks its words against the small training dataset below.</p>
+    <div class="examples">
+      <button class="secondary" onclick="setExample('Congratulations! You won a free prize')">Example: Spam</button>
+      <button class="secondary" onclick="setExample('Team meeting project update today')">Example: Legitimate</button>
+      <button class="secondary" onclick="setExample('Free meeting prize today')">Mixed words</button>
+    </div>
+    <textarea id="emailText" placeholder="Type an email here...">Congratulations! You won a free prize</textarea>
+    <button class="primary" onclick="classify()">Check Email</button>
+    <button class="secondary" onclick="clearAll()">Clear</button>
+  </section>
+
+  <section class="card" id="results" aria-live="polite">
+    <h2>2. Classification result</h2>
+    <div class="result">
+      <div class="score">
+        <span>Spam probability</span>
+        <strong id="spamPct">64.00%</strong>
+        <div class="bar"><div class="fill" id="spamBar" style="width: 64%;"></div></div>
+      </div>
+      <div class="score">
+        <span>Legitimate probability</span>
+        <strong id="legitPct">36.00%</strong>
+        <div class="bar"><div class="fill" id="legitBar" style="width: 36%;"></div></div>
+      </div>
+    </div>
+    <div id="verdict" class="spamVerdict">Classification: SPAM</div>
+    <p id="explanation" class="hint">The model used 4 vocabulary word(s). It multiplies the prior (0.5) by each word's conditional probability for each class, then converts the two scores into percentages.</p>
+    <div><b>Words detected:</b><div class="chips" id="wordChips"><span class="chip known">free</span><span class="chip known">meeting</span><span class="chip known">prize</span><span class="chip known">today</span></div></div>
+  </section>
+
+  <section class="card">
+    <h2>3. How the probability is calculated</h2>
+    <p>The training data contains 3 Spam emails and 3 Legitimate emails, so the prior probabilities are both 0.5.</p>
+    <div class="math">
+      <b>Naive Bayes score:</b><br>
+      P(Class) × P(word₁ | Class) × P(word₂ | Class) × …<br>
+      The scores for Spam and Legitimate are normalized to sum to 100%.
+    </div>
+    <p class="hint">Laplace smoothing is used: P(word | class) = (word count + 1) / (9 + 10) = (word count + 1) / 19. The vocabulary has 10 distinct terms and each class has 9 training tokens.</p>
+    <p class="hint">This is an educational model based on a tiny illustrative dataset—not a production email filter. Words outside the training vocabulary are ignored in the calculation.</p>
+  </section>
+
+  <section class="card">
+    <h2>4. Training dataset used</h2>
+    <table>
+      <thead><tr><th>Email</th><th>Terms</th><th>Class</th></tr></thead>
+      <tbody>
+        <tr><td>S1</td><td>free, prize, free</td><td>Spam</td></tr>
+        <tr><td>S2</td><td>win, free, prize</td><td>Spam</td></tr>
+        <tr><td>S3</td><td>claim, prize, now</td><td>Spam</td></tr>
+        <tr><td>L1</td><td>project, meeting, today</td><td>Legitimate</td></tr>
+        <tr><td>L2</td><td>team, meeting, project</td><td>Legitimate</td></tr>
+        <tr><td>L3</td><td>project, update, today</td><td>Legitimate</td></tr>
+      </tbody>
+    </table>
+    <h2 style="margin-top:20px">Word probabilities after smoothing</h2>
+    <table>
+      <thead><tr><th>Word</th><th>P(word | Spam)</th><th>P(word | Legitimate)</th></tr></thead>
+      <tbody>
+        <tr><td>free</td><td>4/19</td><td>1/19</td></tr>
+        <tr><td>prize</td><td>4/19</td><td>1/19</td></tr>
+        <tr><td>win</td><td>2/19</td><td>1/19</td></tr>
+        <tr><td>claim</td><td>2/19</td><td>1/19</td></tr>
+        <tr><td>now</td><td>2/19</td><td>1/19</td></tr>
+        <tr><td>project</td><td>1/19</td><td>4/19</td></tr>
+        <tr><td>meeting</td><td>1/19</td><td>3/19</td></tr>
+        <tr><td>today</td><td>1/19</td><td>3/19</td></tr>
+        <tr><td>team</td><td>1/19</td><td>2/19</td></tr>
+        <tr><td>update</td><td>1/19</td><td>2/19</td></tr>
+      </tbody>
+    </table>
+  </section>
+</main>
+<footer>Educational demonstration · Naive Bayes with Laplace smoothing</footer>
+<script>
+const vocab = {
+  free:   {spam:3, legit:0},
+  prize:  {spam:3, legit:0},
+  win:    {spam:1, legit:0},
+  claim:  {spam:1, legit:0},
+  now:    {spam:1, legit:0},
+  project:{spam:0, legit:3},
+  meeting:{spam:0, legit:2},
+  today:  {spam:0, legit:2},
+  team:   {spam:0, legit:1},
+  update: {spam:0, legit:1}
+};
+const denominator = 19;
+function setExample(text){ document.getElementById('emailText').value=text; classify(); }
+function clearAll(){
+  document.getElementById('emailText').value='';
+  document.getElementById('spamPct').textContent='—';
+  document.getElementById('legitPct').textContent='—';
+  document.getElementById('spamBar').style.width='0%';
+  document.getElementById('legitBar').style.width='0%';
+  document.getElementById('verdict').textContent='Press “Check Email” to classify the message.';
+  document.getElementById('verdict').className='';
+  document.getElementById('explanation').textContent='';
+  document.getElementById('wordChips').innerHTML='';
+}
+function classify(){
+  const text=document.getElementById('emailText').value.toLowerCase();
+  const tokens=text.match(/[a-z]+/g)||[];
+  const known=tokens.filter(w=>Object.prototype.hasOwnProperty.call(vocab,w));
+  const unknown=tokens.filter(w=>!Object.prototype.hasOwnProperty.call(vocab,w));
+  if(known.length===0){
+    document.getElementById('spamPct').textContent='—';
+    document.getElementById('legitPct').textContent='—';
+    document.getElementById('spamBar').style.width='0%';
+    document.getElementById('legitBar').style.width='0%';
+    document.getElementById('verdict').textContent='No words from the training vocabulary were found.';
+    document.getElementById('verdict').className='';
+    document.getElementById('explanation').textContent='Try an example or include words such as free, prize, project, or meeting.';
+    document.getElementById('wordChips').innerHTML='';
+    return;
+  }
+  let logSpam=Math.log(0.5), logLegit=Math.log(0.5);
+  known.forEach(w=>{
+    logSpam+=Math.log((vocab[w].spam+1)/denominator);
+    logLegit+=Math.log((vocab[w].legit+1)/denominator);
+  });
+  const max=Math.max(logSpam,logLegit);
+  const s=Math.exp(logSpam-max), l=Math.exp(logLegit-max);
+  const spam=100*s/(s+l), legit=100*l/(s+l);
+  document.getElementById('spamPct').textContent=spam.toFixed(2)+'%';
+  document.getElementById('legitPct').textContent=legit.toFixed(2)+'%';
+  document.getElementById('spamBar').style.width=spam+'%';
+  document.getElementById('legitBar').style.width=legit+'%';
+  const verdict=document.getElementById('verdict');
+  if(spam>=legit){ verdict.textContent='Classification: SPAM'; verdict.className='spamVerdict'; }
+  else { verdict.textContent='Classification: LEGITIMATE'; verdict.className='legitVerdict'; }
+  document.getElementById('explanation').textContent=`The model used ${known.length} vocabulary word(s). It multiplies the prior (0.5) by each word's conditional probability for each class, then converts the two scores into percentages.`;
+  const chips=document.getElementById('wordChips');
+  chips.innerHTML='';
+  known.forEach(w=>{ const span=document.createElement('span'); span.className='chip known'; span.textContent=w; chips.appendChild(span); });
+  unknown.forEach(w=>{ const span=document.createElement('span'); span.className='chip unknown'; span.textContent=w+' (ignored)'; chips.appendChild(span); });
+}
+classify();
+</script>
+
+</body></html>
